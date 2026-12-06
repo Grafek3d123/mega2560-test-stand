@@ -10,7 +10,7 @@ from serial.tools import list_ports
 
 sys.path.insert(0, os.path.dirname(__file__))
 from board_profiles import get_profile
-from test_core import test_one
+from test_core import run_board_test
 
 
 def ports_now(vid=None, pid=None):
@@ -50,7 +50,7 @@ def watch(hexfile, baud, no_flash, report, fmt, vid, pid, poll=1.0):
             for port in sorted(new_ports):
                 print("\n[{}] new board detected".format(port))
                 time.sleep(2.0)
-                result, detail = test_one(port, hexfile, baud, no_flash)
+                result, detail = run_board_test(port, hexfile, baud, no_flash)
                 print("[{}] RESULT: {}".format(port, result))
                 log_result(report, fmt, port, result, detail)
                 while port in ports_now(vid, pid):
@@ -95,7 +95,7 @@ def main():
 
     for port in args.ports:
         print("\n[{}] testing...".format(port))
-        result, detail = test_one(port, args.hex, args.baud, args.no_flash)
+        result, detail = run_board_test(port, args.hex, args.baud, args.no_flash)
         print("[{}] RESULT: {}".format(port, result))
         log_result(args.report, args.format, port, result, detail)
     return 0
