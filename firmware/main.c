@@ -167,7 +167,7 @@ static void timer0_init(void)
     g_millis = 0;
 }
 
-static uint32_t millis(void)
+uint32_t millis(void)
 {
     uint32_t m;
     uint8_t s = SREG;
@@ -175,11 +175,6 @@ static uint32_t millis(void)
     m = g_millis;
     SREG = s;
     return m;
-}
-
-static void led_init(void)
-{
-    DDRB |= (1 << LED_PIN);
 }
 
 static void banner(void)
