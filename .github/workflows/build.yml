@@ -80,6 +80,7 @@ jobs:
   # 3. Статический анализ host-инструментов (Python).
   # ---------------------------------------------------------------------------
   lint-host:
+    if: ${{ github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,6 +100,9 @@ jobs:
       # Только реальные ошибки (undefined names, syntax), без стилевого шума.
       - name: Ruff (correctness)
         run: ruff check --select E9,F host
+
+      - name: Unit tests (host)
+        run: python -m pytest host/test_unit.py -q
 
   # ---------------------------------------------------------------------------
   # 4. Статический анализ C-кода прошивки.

@@ -4,7 +4,7 @@
 MCU      = atmega2560
 F_CPU    = 16000000UL
 BAUD     = 115200
-FW_VERSION ?= 0.0.1
+FW_VERSION ?= 0.0.3
 PORT     ?= COM3
 PROGRAMMER ?= wiring
 
@@ -15,7 +15,7 @@ AVRDUDE  = avrdude
 
 GIT_HASH ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo nogit)
 
-CFLAGS   = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -DFW_VERSION=\"$(FW_VERSION)\" -DGIT_HASH=\"$(GIT_HASH)\" -Os -Wall -Wextra -std=c99
+CFLAGS   = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -DFW_VERSION=\"$(FW_VERSION)\" -DGIT_HASH=\"$(GIT_HASH)\" -Os -Wall -Wextra -Werror -std=c99
 LDFLAGS  = -mmcu=$(MCU)
 
 TARGET   = mega_test
