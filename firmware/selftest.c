@@ -109,6 +109,17 @@ static test_result_t test_gpio(void)
     return r;
 }
 
+/* Тест 5: таймер. Проверяем, что TCNT0 меняется за время задержки. */
+static test_result_t test_timer(void)
+{
+    test_result_t r = { "TIMER", 0, 0 };
+    uint8_t before = TCNT0;
+    _delay_ms(10);
+    uint8_t after = TCNT0;
+    r.detail = (uint32_t)(after != before);
+    r.ok = (after != before);
+    return r;
+}
 static void report(const test_result_t *r)
 {
     uart_puts(r->name);
@@ -131,6 +142,7 @@ uint8_t selftest_run(void)
     r = test_ram();       report(&r); fails += !r.ok;
     r = test_eeprom();    report(&r); fails += !r.ok;
     r = test_gpio();      report(&r); fails += !r.ok;
+    r = test_timer();     report(&r); fails += !r.ok;
 
     uart_puts(fails ? "--- SELFTEST: FAIL ---\r\n"
                     : "--- SELFTEST: PASS ---\r\n");

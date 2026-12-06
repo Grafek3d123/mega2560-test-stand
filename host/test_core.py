@@ -42,7 +42,17 @@ UART_CMDS = {
 }
 
 
-def run_uart_test(echo_port, test_port, uart_num, baud=115200, settle=3.0):
+def test_one(port, hexfile, baud, no_flash):
+    if not no_flash:
+        ok, log = flash(port, hexfile, baud)
+        if not ok:
+            return "FLASH_FAIL", log
+    out = run_selftest(port, baud)
+    if "SELFTEST: PASS" in out:
+        return "PASS", ""
+    if "SELFTEST: FAIL" in out:
+        return "FAIL", out.strip().replace("\n", " | ")
+    return "UNKNOWN", out.strip().replace("\n", " | ")[:200]
     if uart_num not in UART_CMDS:
         raise ValueError("Unsupported UART: {}".format(uart_num))
     echo_cmd, test_cmd = UART_CMDS[uart_num]
