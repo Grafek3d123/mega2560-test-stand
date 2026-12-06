@@ -276,6 +276,35 @@ static void uart_run_test(int idx)
     }
 }
 
+
+/* ---------- SPI helpers (pins 50=MISO,51=MOSI,52=SCK,53=SS) ---------- */
+static volatile uint8_t spi_echo_mode = 0;
+
+static void spi_master_init(void)
+{
+    DDRB |= (1 << PB0) | (1 << PB1) | (1 << PB2);
+    DDRB &= ~(1 << PB3);
+    SPCR = (1 << SPE) | (1 << MSTR) | (1 << SPR0);
+    SPSR = 0;
+    PORTB |= (1 << PB0);
+}
+
+static void spi_slave_init(void)
+{
+    DDRB &= ~((1 << PB0) | (1 << PB1) | (1 << PB2));
+    DDRB |= (1 << PB3);
+    SPCR = (1 << SPE);
+    SPSR = 0;
+}
+
+static uint8_t spi_transfer(uint8_t data)
+{
+    SPDR = data;
+    while (!(SPSR & (1 << SPIF)))
+        ;
+    return SPDR;
+}
+
 int main(void)
 {
     uint8_t bo_reset = (MCUSR & (1 << BORF)) ? 1 : 0;
@@ -323,6 +352,35 @@ int main(void)
                 case 'y': case 'Y': uart_run_test(1); break;
                 case '3': uart_toggle_echo(2); break;
                 case 'z': case 'Z': uart_run_test(2); break;
+                case 'p':
+                    spi_echo_mode = !spi_echo_mode;
+                    if (spi_echo_mode) spi_slave_init();
+                    uart_puts(spi_echo_mode ? "SPI ECHO ON\r\n" : "SPI ECHO OFF\r\n");
+                    break;
+                case 'P': {
+                    spi_master_init();
+                    PORTB &= ~(1 << PB0); /* SS low */
+                    for (uint8_t i = 0; i < 4; i++)
+                        spi_transfer((uint8_t)"PING"[i]);
+                    uint8_t ok = 1;
+                    uint8_t rx[4];
+                    for (uint8_t i = 0; i < 4; i++) {
+                        rx[i] = spi_transfer(0x00);
+                    }
+                    for (uint8_t i = 0; i < 4; i++) {
+                        if (rx[i] != (uint8_t)"PING"[i]) ok = 0;
+                    }
+                    PORTB |= (1 << PB0); /* SS high */
+                    spi_slave_init();
+                    uart_puts("SPI TEST: ");
+                    if (ok) uart_puts("PASS\\r\\n");
+                    else {
+                        uart_puts("FAIL (rx=");
+                        for (uint8_t i = 0; i < 4; i++) uart_putc(rx[i]);
+                        uart_puts(")\\r\\n");
+                    }
+                    break;
+                }
                 default: break;
                 }
             }
