@@ -276,6 +276,53 @@ static void uart_run_test(int idx)
     }
 }
 
+
+/* ---------- Digital pins 2..9 mapping (Mega) ---------- */
+static volatile uint8_t * const gpio_ddr[8] = {
+    &DDRE, &DDRE, &DDRG, &DDRE, &DDRH, &DDRH, &DDRH, &DDRH
+};
+static volatile uint8_t * const gpio_port[8] = {
+    &PORTE, &PORTE, &PORTG, &PORTE, &PORTH, &PORTH, &PORTH, &PORTH
+};
+static volatile uint8_t * const gpio_pin[8] = {
+    &PINE, &PINE, &PING, &PINE, &PINH, &PINH, &PINH, &PINH
+};
+static const uint8_t gpio_bit[8] = {
+    (1<<4), (1<<5), (1<<5), (1<<3), (1<<3), (1<<4), (1<<5), (1<<6)
+};
+
+static void gpio_set_output(void)
+{
+    for (uint8_t i = 0; i < 8; i++)
+        *gpio_ddr[i] |= gpio_bit[i];
+}
+
+static void gpio_set_input(void)
+{
+    for (uint8_t i = 0; i < 8; i++)
+        *gpio_ddr[i] &= ~gpio_bit[i];
+}
+
+static void gpio_write(uint8_t val)
+{
+    for (uint8_t i = 0; i < 8; i++) {
+        if (val & (1 << i))
+            *gpio_port[i] |= gpio_bit[i];
+        else
+            *gpio_port[i] &= ~gpio_bit[i];
+    }
+}
+
+static uint8_t gpio_read(void)
+{
+    uint8_t v = 0;
+    for (uint8_t i = 0; i < 8; i++) {
+        if (*gpio_pin[i] & gpio_bit[i])
+            v |= (1 << i);
+    }
+    return v;
+}
+
 int main(void)
 {
     uint8_t bo_reset = (MCUSR & (1 << BORF)) ? 1 : 0;
@@ -323,6 +370,23 @@ int main(void)
                 case 'y': case 'Y': uart_run_test(1); break;
                 case '3': uart_toggle_echo(2); break;
                 case 'z': case 'Z': uart_run_test(2); break;
+                case 'g': {
+                    gpio_set_input();
+                    uint8_t v = gpio_read();
+                    uart_puts("GPIO READ: ");
+                    uart_putl(v);
+                    uart_puts("\r\n");
+                    break;
+                }
+                case 'G': {
+                    gpio_set_output();
+                    gpio_write(0x55);
+                    uart_puts("GPIO DRIVE 0x55\r\n");
+                    _delay_ms(500);
+                    gpio_write(0xAA);
+                    uart_puts("GPIO DRIVE 0xAA\r\n");
+                    break;
+                }
                 default: break;
                 }
             }
