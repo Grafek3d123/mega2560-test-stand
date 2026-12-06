@@ -4,6 +4,8 @@ import time
 
 import serial
 
+__test__ = False  # prevent pytest from collecting test_one as a test
+
 UART_CMDS = {
     1: ("u", "t"),
     2: ("2", "y"),
@@ -41,7 +43,7 @@ def run_selftest(port, baud=115200, settle=2.0, timeout=10.0):
     return buf
 
 
-def test_one(port, hexfile, baud, no_flash):
+def run_board_test(port, hexfile, baud, no_flash):
     if not no_flash:
         ok, log = flash(port, hexfile, baud)
         if not ok:
