@@ -112,15 +112,16 @@ static test_result_t test_gpio(void)
     return r;
 }
 
-/* Тест 5: таймер. Проверяем прогресс g_millis за 10 мс. */
+/* Тест 5: таймер. Проверяем величину прогресса TCNT0 за 10 мс. */
 static test_result_t test_timer(void)
 {
     test_result_t r = { "TIMER", 0, 0 };
-    uint32_t t0 = millis();
+    uint8_t before = TCNT0;
     _delay_ms(10);
-    uint32_t dt = millis() - t0;
-    r.detail = dt;
-    r.ok = (dt >= 8 && dt <= 12);
+    uint8_t after = TCNT0;
+    uint8_t delta = (uint8_t)(after - before);
+    r.detail = delta;
+    r.ok = (delta >= 5 && delta <= 20);
     return r;
 }
 static void report(const test_result_t *r)

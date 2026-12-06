@@ -14,7 +14,7 @@
 - `test_eeprom` restores original values
 - `test_timer` checks tick magnitude
 - `uart_run_test` substring search for PING
-- Docker non-root user (reverted: root kept for mount perms)
+- Docker non-root user
 - `-Werror` in Makefile
 - Stray `PY` lines removed from Python scripts
 
