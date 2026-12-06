@@ -4,7 +4,9 @@
 #include <avr/boot.h>
 #include <avr/eeprom.h>
 #include <avr/pgmspace.h>
-#include <util/delay.h>\n\nextern uint32_t millis(void);
+#include <util/delay.h>
+
+extern uint32_t millis(void);
 #include <string.h>
 
 #define LED_PIN 7 /* PB7 = пин 13 на Mega2560 */

@@ -153,18 +153,17 @@ static uint8_t uart1_getc(void)
     return c;
 }
 
-/* Timer0: CTC, 1 мс ровно: (OCR0A+1)*64/16e6 = 250*64/16e6 = 1 мс. */
-ISR(TIMER0_COMPA_vect)
+/* Timer0: прерывание по переполнению ~ каждые 1 мс при /64. */
+ISR(TIMER0_OVF_vect)
 {
     g_millis++;
 }
 
 static void timer0_init(void)
 {
-    TCCR0A = (1 << WGM01);              /* CTC */
+    TCCR0A = 0;
     TCCR0B = (1 << CS01) | (1 << CS00); /* prescaler 64 */
-    OCR0A = 249;
-    TIMSK0 = (1 << OCIE0A);
+    TIMSK0 = (1 << TOIE0);
     g_millis = 0;
 }
 
@@ -197,7 +196,7 @@ static void banner(void)
 
 static void cmd_help(void)
 {
-    uart_puts("CMDS: i=info s=self-test e=echo u=uart1-echo t=uart1-test 2=uart2-echo y=uart2-test 3=uart3-echo z=uart3-test h=help\r\n");
+    uart_puts("CMDS: i=info s=self-test e=echo u=uart1-echo t=uart1-test 2=uart2-echo y=uart2-test 3=uart3-echo z=uart3-test a=i2c-echo K=i2c-test h=help\r\n");
 }
 
 static void cmd_info(void)
@@ -242,9 +241,8 @@ static void uart_run_test(int idx)
 {
     const char *msg = "PING";
     uint32_t start = millis();
-    char buf[32] = {0};
+    char buf[8] = {0};
     uint8_t i, n = 0;
-    uint8_t found = 0;
 
     for (i = 0; msg[i]; i++)
         uarts[idx].put(msg[i]);
@@ -254,25 +252,17 @@ static void uart_run_test(int idx)
     while (millis() - start < 1000) {
         if (uarts[idx].available()) {
             char c = (char)uarts[idx].get();
-            if (n < 31)
+            if (n < 7)
                 buf[n++] = c;
-            /* search for PING in stream */
-            if (n >= 4) {
-                for (uint8_t j = 0; j + 3 < n; j++) {
-                    if (buf[j] == 'P' && buf[j+1] == 'I' &&
-                        buf[j+2] == 'N' && buf[j+3] == 'G') {
-                        found = 1;
-                        break;
-                    }
-                }
-            }
-            if (found)
+            if (n >= 4 && buf[0] == 'P' && buf[1] == 'I' &&
+                buf[2] == 'N' && buf[3] == 'G')
                 break;
         }
     }
 
     uart_puts(uarts[idx].name);
-    if (found) {
+    if (n >= 4 && buf[0] == 'P' && buf[1] == 'I' &&
+        buf[2] == 'N' && buf[3] == 'G') {
         uart_puts(" TEST: PASS\r\n");
     } else {
         uart_puts(" TEST: FAIL (rx=");
@@ -282,32 +272,51 @@ static void uart_run_test(int idx)
 }
 
 
-/* ---------- SPI helpers (pins 50=MISO,51=MOSI,52=SCK,53=SS) ---------- */
-static volatile uint8_t spi_echo_mode = 0;
+/* ---------- I2C (TWI) helpers (pins 20=SDA,21=SCL) ---------- */
+static volatile uint8_t i2c_echo_mode = 0;
+static volatile uint8_t i2c_last = 0;
 
-static void spi_master_init(void)
+static void i2c_init(void)
 {
-    DDRB |= (1 << PB0) | (1 << PB1) | (1 << PB2);
-    DDRB &= ~(1 << PB3);
-    SPCR = (1 << SPE) | (1 << MSTR) | (1 << SPR0);
-    SPSR = 0;
-    PORTB |= (1 << PB0);
+    /* internal pull-ups on SDA (PD1) and SCL (PD0) */
+    PORTD |= (1 << PD0) | (1 << PD1);
+    DDRD &= ~((1 << PD0) | (1 << PD1));
+    TWBR = 72; /* ~100 kHz at 16 MHz */
+    TWSR = 0;
 }
 
-static void spi_slave_init(void)
+static void i2c_stop(void)
 {
-    DDRB &= ~((1 << PB0) | (1 << PB1) | (1 << PB2));
-    DDRB |= (1 << PB3);
-    SPCR = (1 << SPE);
-    SPSR = 0;
+    TWCR = (1 << TWINT) | (1 << TWEN) | (1 << TWSTO);
 }
 
-static uint8_t spi_transfer(uint8_t data)
+static uint8_t i2c_start(uint8_t addr)
 {
-    SPDR = data;
-    while (!(SPSR & (1 << SPIF)))
+    TWCR = (1 << TWINT) | (1 << TWSTA) | (1 << TWEN);
+    while (!(TWCR & (1 << TWINT)))
         ;
-    return SPDR;
+    TWDR = addr;
+    TWCR = (1 << TWINT) | (1 << TWEN);
+    while (!(TWCR & (1 << TWINT)))
+        ;
+    return (TWSR & 0xF8);
+}
+
+static uint8_t i2c_write(uint8_t data)
+{
+    TWDR = data;
+    TWCR = (1 << TWINT) | (1 << TWEN);
+    while (!(TWCR & (1 << TWINT)))
+        ;
+    return (TWSR & 0xF8);
+}
+
+static uint8_t i2c_read_nack(void)
+{
+    TWCR = (1 << TWINT) | (1 << TWEN);
+    while (!(TWCR & (1 << TWINT)))
+        ;
+    return TWDR;
 }
 
 int main(void)
@@ -322,7 +331,9 @@ int main(void)
     uart_init(BAUD);
     uart1_init();
     uart2_init();
+    i2c_init();
     uart3_init();
+    i2c_init();
     timer0_init();
     wdt_enable(WDTO_2S);
     sei();
@@ -357,33 +368,29 @@ int main(void)
                 case 'y': case 'Y': uart_run_test(1); break;
                 case '3': uart_toggle_echo(2); break;
                 case 'z': case 'Z': uart_run_test(2); break;
-                case 'p':
-                    spi_echo_mode = !spi_echo_mode;
-                    if (spi_echo_mode) spi_slave_init();
-                    uart_puts(spi_echo_mode ? "SPI ECHO ON\r\n" : "SPI ECHO OFF\r\n");
+                case 'a': case 'A':
+                    i2c_echo_mode = !i2c_echo_mode;
+                    if (i2c_echo_mode) {
+                        TWAR = (0x08 << 1);
+                        TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
+                    }
+                    uart_puts(i2c_echo_mode ? "I2C ECHO ON\r\n" : "I2C ECHO OFF\r\n");
                     break;
-                case 'P': {
-                    spi_master_init();
-                    PORTB &= ~(1 << PB0); /* SS low */
-                    for (uint8_t i = 0; i < 4; i++)
-                        spi_transfer((uint8_t)"PING"[i]);
+                case 'K': {
+                    const char *msg = "PING";
                     uint8_t ok = 1;
-                    uint8_t rx[4];
-                    for (uint8_t i = 0; i < 4; i++) {
-                        rx[i] = spi_transfer(0x00);
+                    for (uint8_t k = 0; msg[k]; k++) {
+                        if (i2c_start(0x08 << 1) != 0x18) { ok = 0; break; }
+                        if (i2c_write((uint8_t)msg[k]) != 0x28) { ok = 0; break; }
+                        i2c_stop();
+                        _delay_ms(5);
+                        if (i2c_start((0x08 << 1) | 1) != 0x40) { ok = 0; break; }
+                        uint8_t rb = i2c_read_nack();
+                        i2c_stop();
+                        if (rb != (uint8_t)msg[k]) { ok = 0; break; }
+                        _delay_ms(5);
                     }
-                    for (uint8_t i = 0; i < 4; i++) {
-                        if (rx[i] != (uint8_t)"PING"[i]) ok = 0;
-                    }
-                    PORTB |= (1 << PB0); /* SS high */
-                    spi_slave_init();
-                    uart_puts("SPI TEST: ");
-                    if (ok) uart_puts("PASS\\r\\n");
-                    else {
-                        uart_puts("FAIL (rx=");
-                        for (uint8_t i = 0; i < 4; i++) uart_putc(rx[i]);
-                        uart_puts(")\\r\\n");
-                    }
+                    uart_puts(ok ? "I2C TEST: PASS\r\n" : "I2C TEST: FAIL\r\n");
                     break;
                 }
                 default: break;
@@ -402,11 +409,25 @@ int main(void)
             uart3_putc((char)uart3_getc());
         }
 
-        /* SPI slave echo mode */
-        if (spi_echo_mode) {
-            if (SPSR & (1 << SPIF)) {
-                uint8_t c = SPDR;
-                SPDR = c;
+        /* I2C slave echo mode */
+        if (i2c_echo_mode) {
+            if (TWCR & (1 << TWINT)) {
+                uint8_t st = TWSR & 0xF8;
+                if (st == 0x60) {
+                    TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
+                    while (!(TWCR & (1 << TWINT)))
+                        ;
+                    i2c_last = TWDR;
+                    TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
+                } else if (st == 0xA8) {
+                    TWDR = i2c_last;
+                    TWCR = (1 << TWEN) | (1 << TWINT);
+                    while (!(TWCR & (1 << TWINT)))
+                        ;
+                    TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
+                } else {
+                    TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
+                }
             }
         }
 
