@@ -153,21 +153,22 @@ static uint8_t uart1_getc(void)
     return c;
 }
 
-/* Timer0: прерывание по переполнению ~ каждые 1 мс при /64. */
-ISR(TIMER0_OVF_vect)
+/* Timer0: CTC, 1 мс ровно: (OCR0A+1)*64/16e6 = 250*64/16e6 = 1 мс. */
+ISR(TIMER0_COMPA_vect)
 {
     g_millis++;
 }
 
 static void timer0_init(void)
 {
-    TCCR0A = 0;
+    TCCR0A = (1 << WGM01);              /* CTC */
     TCCR0B = (1 << CS01) | (1 << CS00); /* prescaler 64 */
-    TIMSK0 = (1 << TOIE0);
+    OCR0A = 249;
+    TIMSK0 = (1 << OCIE0A);
     g_millis = 0;
 }
 
-static uint32_t millis(void)
+uint32_t millis(void)
 {
     uint32_t m;
     uint8_t s = SREG;
@@ -241,8 +242,9 @@ static void uart_run_test(int idx)
 {
     const char *msg = "PING";
     uint32_t start = millis();
-    char buf[8] = {0};
+    char buf[32] = {0};
     uint8_t i, n = 0;
+    uint8_t found = 0;
 
     for (i = 0; msg[i]; i++)
         uarts[idx].put(msg[i]);
@@ -252,17 +254,25 @@ static void uart_run_test(int idx)
     while (millis() - start < 1000) {
         if (uarts[idx].available()) {
             char c = (char)uarts[idx].get();
-            if (n < 7)
+            if (n < 31)
                 buf[n++] = c;
-            if (n >= 4 && buf[0] == 'P' && buf[1] == 'I' &&
-                buf[2] == 'N' && buf[3] == 'G')
+            /* search for PING in stream */
+            if (n >= 4) {
+                for (uint8_t j = 0; j + 3 < n; j++) {
+                    if (buf[j] == 'P' && buf[j+1] == 'I' &&
+                        buf[j+2] == 'N' && buf[j+3] == 'G') {
+                        found = 1;
+                        break;
+                    }
+                }
+            }
+            if (found)
                 break;
         }
     }
 
     uart_puts(uarts[idx].name);
-    if (n >= 4 && buf[0] == 'P' && buf[1] == 'I' &&
-        buf[2] == 'N' && buf[3] == 'G') {
+    if (found) {
         uart_puts(" TEST: PASS\r\n");
     } else {
         uart_puts(" TEST: FAIL (rx=");
