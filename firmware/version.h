@@ -2,7 +2,7 @@
 #define VERSION_H
 
 #ifndef FW_VERSION
-#define FW_VERSION "0.0.1"
+#define FW_VERSION "0.0.2"
 #endif
 
 #ifndef GIT_HASH
