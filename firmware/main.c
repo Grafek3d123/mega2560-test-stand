@@ -153,18 +153,17 @@ static uint8_t uart1_getc(void)
     return c;
 }
 
-/* Timer0: CTC, 1 мс ровно: (OCR0A+1)*64/16e6 = 250*64/16e6 = 1 мс. */
-ISR(TIMER0_COMPA_vect)
+/* Timer0: прерывание по переполнению ~ каждые 1 мс при /64. */
+ISR(TIMER0_OVF_vect)
 {
     g_millis++;
 }
 
 static void timer0_init(void)
 {
-    TCCR0A = (1 << WGM01);              /* CTC */
+    TCCR0A = 0;
     TCCR0B = (1 << CS01) | (1 << CS00); /* prescaler 64 */
-    OCR0A = 249;
-    TIMSK0 = (1 << OCIE0A);
+    TIMSK0 = (1 << TOIE0);
     g_millis = 0;
 }
 
@@ -197,7 +196,7 @@ static void banner(void)
 
 static void cmd_help(void)
 {
-    uart_puts("CMDS: i=info s=self-test e=echo u=uart1-echo t=uart1-test 2=uart2-echo y=uart2-test 3=uart3-echo z=uart3-test a=i2c-echo K=i2c-test h=help\r\n");
+    uart_puts("CMDS: i=info s=self-test e=echo u=uart1-echo t=uart1-test 2=uart2-echo y=uart2-test 3=uart3-echo z=uart3-test h=help\r\n");
 }
 
 static void cmd_info(void)
@@ -273,51 +272,50 @@ static void uart_run_test(int idx)
 }
 
 
-/* ---------- I2C (TWI) helpers (pins 20=SDA,21=SCL) ---------- */
-static volatile uint8_t i2c_echo_mode = 0;
-static volatile uint8_t i2c_last = 0;
+/* ---------- Digital pins 2..11 mapping (Mega) ---------- */
+static volatile uint8_t * const gpio_ddr[10] = {
+    &DDRE, &DDRE, &DDRG, &DDRE, &DDRH, &DDRH, &DDRH, &DDRH, &DDRB, &DDRB
+};
+static volatile uint8_t * const gpio_port[10] = {
+    &PORTE, &PORTE, &PORTG, &PORTE, &PORTH, &PORTH, &PORTH, &PORTH, &PORTB, &PORTB
+};
+static volatile uint8_t * const gpio_pin[10] = {
+    &PINE, &PINE, &PING, &PINE, &PINH, &PINH, &PINH, &PINH, &PINB, &PINB
+};
+static const uint8_t gpio_bit[10] = {
+    (1<<4), (1<<5), (1<<5), (1<<3), (1<<3), (1<<4), (1<<5), (1<<6), (1<<4), (1<<5)
+};
 
-static void i2c_init(void)
+static void gpio_set_output(void)
 {
-    /* internal pull-ups on SDA (PD1) and SCL (PD0) */
-    PORTD |= (1 << PD0) | (1 << PD1);
-    DDRD &= ~((1 << PD0) | (1 << PD1));
-    TWBR = 72; /* ~100 kHz at 16 MHz */
-    TWSR = 0;
+    for (uint8_t i = 0; i < 10; i++)
+        *gpio_ddr[i] |= gpio_bit[i];
 }
 
-static void i2c_stop(void)
+static void gpio_set_input(void)
 {
-    TWCR = (1 << TWINT) | (1 << TWEN) | (1 << TWSTO);
+    for (uint8_t i = 0; i < 10; i++)
+        *gpio_ddr[i] &= ~gpio_bit[i];
 }
 
-static uint8_t i2c_start(uint8_t addr)
+static void gpio_write(uint16_t val)
 {
-    TWCR = (1 << TWINT) | (1 << TWSTA) | (1 << TWEN);
-    while (!(TWCR & (1 << TWINT)))
-        ;
-    TWDR = addr;
-    TWCR = (1 << TWINT) | (1 << TWEN);
-    while (!(TWCR & (1 << TWINT)))
-        ;
-    return (TWSR & 0xF8);
+    for (uint8_t i = 0; i < 10; i++) {
+        if (val & (1 << i))
+            *gpio_port[i] |= gpio_bit[i];
+        else
+            *gpio_port[i] &= ~gpio_bit[i];
+    }
 }
 
-static uint8_t i2c_write(uint8_t data)
+static uint16_t gpio_read(void)
 {
-    TWDR = data;
-    TWCR = (1 << TWINT) | (1 << TWEN);
-    while (!(TWCR & (1 << TWINT)))
-        ;
-    return (TWSR & 0xF8);
-}
-
-static uint8_t i2c_read_nack(void)
-{
-    TWCR = (1 << TWINT) | (1 << TWEN);
-    while (!(TWCR & (1 << TWINT)))
-        ;
-    return TWDR;
+    uint16_t v = 0;
+    for (uint8_t i = 0; i < 10; i++) {
+        if (*gpio_pin[i] & gpio_bit[i])
+            v |= (1 << i);
+    }
+    return v;
 }
 
 int main(void)
@@ -332,11 +330,8 @@ int main(void)
     uart_init(BAUD);
     uart1_init();
     uart2_init();
-    i2c_init();
     uart3_init();
-    i2c_init();
     timer0_init();
-    DDRB |= (1 << LED_PIN);
     wdt_enable(WDTO_2S);
     sei();
 
@@ -370,29 +365,21 @@ int main(void)
                 case 'y': case 'Y': uart_run_test(1); break;
                 case '3': uart_toggle_echo(2); break;
                 case 'z': case 'Z': uart_run_test(2); break;
-                case 'a': case 'A':
-                    i2c_echo_mode = !i2c_echo_mode;
-                    if (i2c_echo_mode) {
-                        TWAR = (0x08 << 1);
-                        TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
-                    }
-                    uart_puts(i2c_echo_mode ? "I2C ECHO ON\r\n" : "I2C ECHO OFF\r\n");
+                case 'g': {
+                    gpio_set_input();
+                    uint16_t v = gpio_read();
+                    uart_puts("GPIO READ: ");
+                    uart_putl(v);
+                    uart_puts("\r\n");
                     break;
-                case 'K': {
-                    const char *msg = "PING";
-                    uint8_t ok = 1;
-                    for (uint8_t k = 0; msg[k]; k++) {
-                        if (i2c_start(0x08 << 1) != 0x18) { ok = 0; break; }
-                        if (i2c_write((uint8_t)msg[k]) != 0x28) { ok = 0; break; }
-                        i2c_stop();
-                        _delay_ms(5);
-                        if (i2c_start((0x08 << 1) | 1) != 0x40) { ok = 0; break; }
-                        uint8_t rb = i2c_read_nack();
-                        i2c_stop();
-                        if (rb != (uint8_t)msg[k]) { ok = 0; break; }
-                        _delay_ms(5);
-                    }
-                    uart_puts(ok ? "I2C TEST: PASS\r\n" : "I2C TEST: FAIL\r\n");
+                }
+                case 'G': {
+                    gpio_set_output();
+                    gpio_write(0x555);
+                    uart_puts("GPIO DRIVE 0x555\r\n");
+                    _delay_ms(500);
+                    gpio_write(0xAAA);
+                    uart_puts("GPIO DRIVE 0xAAA\r\n");
                     break;
                 }
                 default: break;
@@ -409,28 +396,6 @@ int main(void)
         }
         if (uart3_echo && uart3_available()) {
             uart3_putc((char)uart3_getc());
-        }
-
-        /* I2C slave echo mode */
-        if (i2c_echo_mode) {
-            if (TWCR & (1 << TWINT)) {
-                uint8_t st = TWSR & 0xF8;
-                if (st == 0x60) {
-                    TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
-                    while (!(TWCR & (1 << TWINT)))
-                        ;
-                    i2c_last = TWDR;
-                    TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
-                } else if (st == 0xA8) {
-                    TWDR = i2c_last;
-                    TWCR = (1 << TWEN) | (1 << TWINT);
-                    while (!(TWCR & (1 << TWINT)))
-                        ;
-                    TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
-                } else {
-                    TWCR = (1 << TWEN) | (1 << TWEA) | (1 << TWINT);
-                }
-            }
         }
 
         /* heartbeat: раз в секунду мигаем и печатаем счётчик */
