@@ -77,7 +77,13 @@ def main():
     vid = None if args.all_vid else args.vid
     pid = None if args.all_vid else args.pid
 
-    if args.watch:
+from board_profiles import get_profile
+
+# after parse args, if not all_vid and vid/pid default, use profile
+prof = get_profile("atmega2560")
+if not args.all_vid and args.vid == 0x2341 and args.pid == 0x0042:
+    args.vid = prof["vid"]
+    args.pid = prof["pid"]
         watch(args.hex, args.baud, args.no_flash, args.report, args.format, vid, pid)
         return 0
 

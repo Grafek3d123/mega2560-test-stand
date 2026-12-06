@@ -32,18 +32,28 @@ static test_result_t test_signature(void)
     return r;
 }
 
-/* Тест 2: RAM. Пишем/читаем паттерн в статический буфер (не трогаем стек). */
+/* Тест 2: RAM. Пишем/читаем несколько паттернов в статический буфер. */
 static test_result_t test_ram(void)
 {
     test_result_t r = { "RAM", 0, 0 };
-    static uint8_t buf[1024];
+    static uint8_t buf[4096];
+    uint8_t patterns[] = { 0x00, 0xFF, 0xA5, 0x5A };
     uint8_t err = 0;
 
-    for (uint16_t i = 0; i < sizeof(buf); i++)
-        buf[i] = (uint8_t)(i ^ 0xA5);
+    for (uint8_t p = 0; p < sizeof(patterns); p++) {
+        for (uint16_t i = 0; i < sizeof(buf); i++)
+            buf[i] = patterns[p];
+        for (uint16_t i = 0; i < sizeof(buf); i++) {
+            if (buf[i] != patterns[p])
+                err++;
+        }
+    }
 
+    /* walking ones */
+    for (uint16_t i = 0; i < sizeof(buf); i++)
+        buf[i] = (uint8_t)(1 << (i & 7));
     for (uint16_t i = 0; i < sizeof(buf); i++) {
-        if (buf[i] != (uint8_t)(i ^ 0xA5))
+        if (buf[i] != (uint8_t)(1 << (i & 7)))
             err++;
     }
 

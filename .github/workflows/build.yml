@@ -11,3 +11,16 @@ jobs:
         run: docker build -t avr-toolchain .
       - name: Build firmware
         run: docker run --rm -v "$PWD/firmware:/work" -w /work avr-toolchain make clean all
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: avr-toolchain
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - name: Scan image (Trivy)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: avr-toolchain
+          format: table
+          exit-code: 0
+          severity: CRITICAL,HIGH
