@@ -277,35 +277,35 @@ static void uart_run_test(int idx)
 }
 
 
-/* ---------- Digital pins 2..9 mapping (Mega) ---------- */
-static volatile uint8_t * const gpio_ddr[8] = {
-    &DDRE, &DDRE, &DDRG, &DDRE, &DDRH, &DDRH, &DDRH, &DDRH
+/* ---------- Digital pins 2..11 mapping (Mega) ---------- */
+static volatile uint8_t * const gpio_ddr[10] = {
+    &DDRE, &DDRE, &DDRG, &DDRE, &DDRH, &DDRH, &DDRH, &DDRH, &DDRB, &DDRB
 };
-static volatile uint8_t * const gpio_port[8] = {
-    &PORTE, &PORTE, &PORTG, &PORTE, &PORTH, &PORTH, &PORTH, &PORTH
+static volatile uint8_t * const gpio_port[10] = {
+    &PORTE, &PORTE, &PORTG, &PORTE, &PORTH, &PORTH, &PORTH, &PORTH, &PORTB, &PORTB
 };
-static volatile uint8_t * const gpio_pin[8] = {
-    &PINE, &PINE, &PING, &PINE, &PINH, &PINH, &PINH, &PINH
+static volatile uint8_t * const gpio_pin[10] = {
+    &PINE, &PINE, &PING, &PINE, &PINH, &PINH, &PINH, &PINH, &PINB, &PINB
 };
-static const uint8_t gpio_bit[8] = {
-    (1<<4), (1<<5), (1<<5), (1<<3), (1<<3), (1<<4), (1<<5), (1<<6)
+static const uint8_t gpio_bit[10] = {
+    (1<<4), (1<<5), (1<<5), (1<<3), (1<<3), (1<<4), (1<<5), (1<<6), (1<<4), (1<<5)
 };
 
 static void gpio_set_output(void)
 {
-    for (uint8_t i = 0; i < 8; i++)
+    for (uint8_t i = 0; i < 10; i++)
         *gpio_ddr[i] |= gpio_bit[i];
 }
 
 static void gpio_set_input(void)
 {
-    for (uint8_t i = 0; i < 8; i++)
+    for (uint8_t i = 0; i < 10; i++)
         *gpio_ddr[i] &= ~gpio_bit[i];
 }
 
-static void gpio_write(uint8_t val)
+static void gpio_write(uint16_t val)
 {
-    for (uint8_t i = 0; i < 8; i++) {
+    for (uint8_t i = 0; i < 10; i++) {
         if (val & (1 << i))
             *gpio_port[i] |= gpio_bit[i];
         else
@@ -313,10 +313,10 @@ static void gpio_write(uint8_t val)
     }
 }
 
-static uint8_t gpio_read(void)
+static uint16_t gpio_read(void)
 {
-    uint8_t v = 0;
-    for (uint8_t i = 0; i < 8; i++) {
+    uint16_t v = 0;
+    for (uint8_t i = 0; i < 10; i++) {
         if (*gpio_pin[i] & gpio_bit[i])
             v |= (1 << i);
     }
@@ -372,7 +372,7 @@ int main(void)
                 case 'z': case 'Z': uart_run_test(2); break;
                 case 'g': {
                     gpio_set_input();
-                    uint8_t v = gpio_read();
+                    uint16_t v = gpio_read();
                     uart_puts("GPIO READ: ");
                     uart_putl(v);
                     uart_puts("\r\n");
@@ -380,11 +380,11 @@ int main(void)
                 }
                 case 'G': {
                     gpio_set_output();
-                    gpio_write(0x55);
-                    uart_puts("GPIO DRIVE 0x55\r\n");
+                    gpio_write(0x555);
+                    uart_puts("GPIO DRIVE 0x555\r\n");
                     _delay_ms(500);
-                    gpio_write(0xAA);
-                    uart_puts("GPIO DRIVE 0xAA\r\n");
+                    gpio_write(0xAAA);
+                    uart_puts("GPIO DRIVE 0xAAA\r\n");
                     break;
                 }
                 default: break;
