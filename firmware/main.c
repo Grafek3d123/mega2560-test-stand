@@ -153,17 +153,18 @@ static uint8_t uart1_getc(void)
     return c;
 }
 
-/* Timer0: прерывание по переполнению ~ каждые 1 мс при /64. */
-ISR(TIMER0_OVF_vect)
+/* Timer0: CTC, 1 мс ровно: (OCR0A+1)*64/16e6 = 250*64/16e6 = 1 мс. */
+ISR(TIMER0_COMPA_vect)
 {
     g_millis++;
 }
 
 static void timer0_init(void)
 {
-    TCCR0A = 0;
+    TCCR0A = (1 << WGM01);              /* CTC */
     TCCR0B = (1 << CS01) | (1 << CS00); /* prescaler 64 */
-    TIMSK0 = (1 << TOIE0);
+    OCR0A = 249;
+    TIMSK0 = (1 << OCIE0A);
     g_millis = 0;
 }
 
@@ -335,6 +336,7 @@ int main(void)
     uart3_init();
     i2c_init();
     timer0_init();
+    DDRB |= (1 << LED_PIN);
     wdt_enable(WDTO_2S);
     sei();
 
