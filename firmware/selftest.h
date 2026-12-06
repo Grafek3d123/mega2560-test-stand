@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
+/* Атомарное чтение millis() (реализовано в main.c). */
+uint32_t millis(void);
+
 /* Результат одного теста. */
 typedef struct {
     const char *name;
