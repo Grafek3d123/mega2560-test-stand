@@ -9,6 +9,7 @@ from datetime import datetime
 from serial.tools import list_ports
 
 sys.path.insert(0, os.path.dirname(__file__))
+from board_profiles import get_profile
 from test_core import test_one
 
 
@@ -74,16 +75,15 @@ def main():
     ap.add_argument("--watch", action="store_true", help="watch for plugged boards")
     args = ap.parse_args()
 
+    if not args.all_vid and args.vid == 0x2341 and args.pid == 0x0042:
+        prof = get_profile("atmega2560")
+        args.vid = prof["vid"]
+        args.pid = prof["pid"]
+
     vid = None if args.all_vid else args.vid
     pid = None if args.all_vid else args.pid
 
-from board_profiles import get_profile
-
-# after parse args, if not all_vid and vid/pid default, use profile
-prof = get_profile("atmega2560")
-if not args.all_vid and args.vid == 0x2341 and args.pid == 0x0042:
-    args.vid = prof["vid"]
-    args.pid = prof["pid"]
+    if args.watch:
         watch(args.hex, args.baud, args.no_flash, args.report, args.format, vid, pid)
         return 0
 
@@ -103,3 +103,4 @@ if not args.all_vid and args.vid == 0x2341 and args.pid == 0x0042:
 
 if __name__ == "__main__":
     sys.exit(main())
+PY

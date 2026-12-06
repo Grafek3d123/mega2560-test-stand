@@ -3,3 +3,7 @@
 *.hex
 test_results.csv
 test_results.jsonl
+
+__pycache__/
+*.pyc
+
