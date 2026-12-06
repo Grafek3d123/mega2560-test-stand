@@ -17,6 +17,7 @@
 #define LED_PIN 7 /* PB7 = пин 13 */
 
 static volatile uint32_t g_millis = 0;
+static uint8_t g_bo_reset = 0;
 
 /* ---------- UART2 helpers (Serial2, pins 16/17) ---------- */
 #define UART2_BUF 64
@@ -186,6 +187,8 @@ static void banner(void)
     uart_puts(" (");
     uart_puts(GIT_HASH);
     uart_puts(")\r\n");
+    if (g_bo_reset)
+        uart_puts("WARNING: brown-out reset detected\r\n");
     uart_puts("F_CPU=");
     uart_putl(F_CPU);
     uart_puts(" BAUD=");
@@ -215,6 +218,10 @@ static void cmd_info(void)
 
 int main(void)
 {
+    uint8_t bo_reset = (MCUSR & (1 << BORF)) ? 1 : 0;
+    MCUSR = 0;
+    g_bo_reset = bo_reset;
+
     uint8_t echo_mode = 0;
     uint8_t uart1_echo = 0;
     uint8_t uart2_echo = 0;

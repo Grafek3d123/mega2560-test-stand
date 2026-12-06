@@ -35,7 +35,45 @@ def run_selftest(port, baud=115200, settle=2.0, timeout=10.0):
     return buf
 
 
-def test_one(port, hexfile, baud, no_flash):
+UART_CMDS = {
+    1: ("u", "t"),
+    2: ("2", "y"),
+    3: ("3", "z"),
+}
+
+
+def run_uart_test(echo_port, test_port, uart_num, baud=115200, settle=3.0):
+    if uart_num not in UART_CMDS:
+        raise ValueError("Unsupported UART: {}".format(uart_num))
+    echo_cmd, test_cmd = UART_CMDS[uart_num]
+
+    # enable echo on echo board
+    s = serial.Serial(echo_port, baud, timeout=0.5, dsrdtr=False, rtscts=False)
+    s.dtr = True
+    s.rts = True
+    time.sleep(settle)
+    s.write(echo_cmd.encode())
+    time.sleep(0.5)
+    s.close()
+
+    time.sleep(1)
+
+    # run test on test board
+    s = serial.Serial(test_port, baud, timeout=0.5, dsrdtr=False, rtscts=False)
+    s.dtr = True
+    s.rts = True
+    time.sleep(settle)
+    s.write(test_cmd.encode())
+    time.sleep(1)
+    buf = ""
+    end = time.time() + 3
+    while time.time() < end:
+        c = s.read(256)
+        if c:
+            buf += c.decode("utf-8", errors="replace")
+        time.sleep(0.1)
+    s.close()
+    return buf
     if not no_flash:
         ok, log = flash(port, hexfile, baud)
         if not ok:
