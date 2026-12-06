@@ -1,6 +1,9 @@
 # TODO: pin digest: ubuntu:22.04@sha256:<digest>
 FROM ubuntu:22.04
 
+LABEL org.opencontainers.image.title="avr-toolchain" \
+      org.opencontainers.image.description="Bare-metal AVR toolchain for ATmega2560"
+
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

@@ -16,7 +16,7 @@
 
 #define LED_PIN 7 /* PB7 = пин 13 */
 
-volatile uint32_t g_millis = 0;
+static volatile uint32_t g_millis = 0;
 static uint8_t uart1_echo = 0;
 static uint8_t uart2_echo = 0;
 static uint8_t uart3_echo = 0;
@@ -168,7 +168,7 @@ static void timer0_init(void)
     g_millis = 0;
 }
 
-static uint32_t millis(void)
+uint32_t millis(void)
 {
     uint32_t m;
     uint8_t s = SREG;

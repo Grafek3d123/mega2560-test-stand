@@ -5,8 +5,6 @@
 #include <avr/eeprom.h>
 #include <avr/pgmspace.h>
 #include <util/delay.h>
-
-extern volatile uint32_t g_millis;
 #include <string.h>
 
 #define LED_PIN 7 /* PB7 = пин 13 на Mega2560 */
@@ -118,9 +116,9 @@ static test_result_t test_gpio(void)
 static test_result_t test_timer(void)
 {
     test_result_t r = { "TIMER", 0, 0 };
-    uint32_t t0 = g_millis;
+    uint32_t t0 = millis();
     _delay_ms(10);
-    uint32_t dt = g_millis - t0;
+    uint32_t dt = millis() - t0;
     r.detail = dt;
     r.ok = (dt >= 8 && dt <= 12);
     return r;
