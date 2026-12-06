@@ -208,3 +208,9 @@ python host/test_all_uart.py
 └── README.md                    # Этот файл
 ```
 
+
+## Dev notes
+- Run Python scripts as python host/script.py, not heredoc.
+- Ensure no stray PY line at end of .py files.
+- Check with: Select-String -Path host\*.py -Pattern '^PY$'.
+
