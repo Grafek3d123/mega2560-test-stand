@@ -4,7 +4,7 @@
 MCU      = atmega2560
 F_CPU    = 16000000UL
 BAUD     = 115200
-FW_VERSION ?= 1.0.0
+FW_VERSION ?= 0.0.1
 PORT     ?= COM3
 PROGRAMMER ?= wiring
 
