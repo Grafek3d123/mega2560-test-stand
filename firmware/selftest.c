@@ -14,11 +14,6 @@ static void led_init(void)
     DDRB |= (1 << LED_PIN);
 }
 
-static void led_toggle(void)
-{
-    PINB |= (1 << LED_PIN);
-}
-
 /* Тест 1: чтение сигнатуры чипа (должно быть 1E 98 01 для ATmega2560). */
 static test_result_t test_signature(void)
 {
@@ -62,7 +57,7 @@ static test_result_t test_ram(void)
     return r;
 }
 
-/* Тест 3: EEPROM. Запись/чтение нескольких байт по фиксированным адресам. */
+/* Тест 3: EEPROM. Запись/чтение с восстановлением исходных значений. */
 static test_result_t test_eeprom(void)
 {
     test_result_t r = { "EEPROM", 0, 0 };
@@ -72,11 +67,15 @@ static test_result_t test_eeprom(void)
         uint8_t val = (uint8_t)(a * 17 + 3);
         uint16_t addr = (uint16_t)(0x40 + a);
         uint8_t back;
+        uint8_t old = eeprom_read_byte((uint8_t *)addr);
 
         eeprom_write_byte((uint8_t *)addr, val);
         back = eeprom_read_byte((uint8_t *)addr);
         if (back != val)
             err++;
+
+        /* восстановить исходное значение */
+        eeprom_write_byte((uint8_t *)addr, old);
     }
 
     r.detail = err;
@@ -89,6 +88,8 @@ static test_result_t test_gpio(void)
 {
     test_result_t r = { "GPIO", 0, 0 };
     uint8_t err = 0;
+    uint8_t ddrb_save = DDRB;
+    uint8_t portb_save = PORTB;
 
     DDRB = 0xFF;
     for (uint8_t i = 0; i < 8; i++) {
@@ -101,23 +102,26 @@ static test_result_t test_gpio(void)
         if (PINB & (1 << i))
             err++;
     }
-    /* вернуть LED */
-    DDRB |= (1 << LED_PIN);
+
+    /* восстановить состояние пинов */
+    PORTB = portb_save;
+    DDRB = ddrb_save;
 
     r.detail = err;
     r.ok = (err == 0);
     return r;
 }
 
-/* Тест 5: таймер. Проверяем, что TCNT0 меняется за время задержки. */
+/* Тест 5: таймер. Проверяем величину прогресса TCNT0 за 10 мс. */
 static test_result_t test_timer(void)
 {
     test_result_t r = { "TIMER", 0, 0 };
     uint8_t before = TCNT0;
     _delay_ms(10);
     uint8_t after = TCNT0;
-    r.detail = (uint32_t)(after != before);
-    r.ok = (after != before);
+    uint8_t delta = (uint8_t)(after - before);
+    r.detail = delta;
+    r.ok = (delta >= 5 && delta <= 20);
     return r;
 }
 static void report(const test_result_t *r)
