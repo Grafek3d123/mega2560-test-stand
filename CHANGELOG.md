@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.0.3] - 2026-12-06
+
+### Added
+- Timer0 CTC mode (exact 1 ms tick)
+- Brown-out reset reporting in banner
+- UART2/UART3 interrupt-driven echo and loopback tests
+- Unit tests for host logic (pytest)
+- CI: dependabot skip for lint-host, SBOM + Trivy scan
+
+### Fixed
+- `test_gpio` restores DDRB/PORTB
+- `test_eeprom` restores original values
+- `test_timer` checks tick magnitude
+- `uart_run_test` substring search for PING
+- Docker non-root user (reverted: root kept for mount perms)
+- `-Werror` in Makefile
+- Stray `PY` lines removed from Python scripts
+
 ## [0.0.2] — 2026-12-06
 
 ### Security & CI

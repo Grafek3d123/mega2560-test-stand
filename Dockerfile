@@ -1,16 +1,8 @@
-# Минимальный образ с bare-metal AVR toolchain.
-# Содержит только компилятор/линкер/прошивальщик, без Arduino/PlatformIO.
-#
-# TODO: пиннинг по digest (заменить ubuntu:22.04 на ubuntu@sha256:…):
-#   docker pull ubuntu:22.04
-#   echo ubuntu:22.04@$(docker inspect --format='{{.Id}}' ubuntu:22.04)
-#   Для надёжности supply-chain можно добавить base image pinning в CI.
+# TODO: pin digest: ubuntu:22.04@sha256:<digest>
 FROM ubuntu:22.04
 
-LABEL org.opencontainers.image.title="AVR Toolchain" \
-      org.opencontainers.image.description="Minimal Docker image for bare-metal AVR development" \
-      org.opencontainers.image.source="https://github.com/001-Mega2560_BSP" \
-      org.opencontainers.image.vendor="Mega2560 Test Stand"
+LABEL org.opencontainers.image.title="avr-toolchain" \
+      org.opencontainers.image.description="Bare-metal AVR toolchain for ATmega2560"
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -23,7 +15,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         git \
     && rm -rf /var/lib/apt/lists/*
 
+# NOTE: non-root USER was tried but breaks bind-mount writes in CI
+# (firmware job: Permission denied on main.o). Keep root for now.
+# TODO: revisit with -u $(id -u):$(id -g) in docker run or chmod.
 WORKDIR /work
 
-# По умолчанию просто показывает версии; сборка запускается командой make.
 CMD ["bash", "-lc", "avr-gcc --version | head -1; avrdude -v 2>&1 | head -1; make --version | head -1"]
