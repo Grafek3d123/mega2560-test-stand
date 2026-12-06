@@ -397,6 +397,14 @@ int main(void)
             uart3_putc((char)uart3_getc());
         }
 
+        /* SPI slave echo mode */
+        if (spi_echo_mode) {
+            if (SPSR & (1 << SPIF)) {
+                uint8_t c = SPDR;
+                SPDR = c;
+            }
+        }
+
         /* heartbeat: раз в секунду мигаем и печатаем счётчик */
         if (millis() - last_beat >= 1000) {
             last_beat += 1000;
