@@ -167,7 +167,7 @@ static void timer0_init(void)
     g_millis = 0;
 }
 
-static uint32_t millis(void)
+uint32_t millis(void)
 {
     uint32_t m;
     uint8_t s = SREG;
@@ -333,6 +333,7 @@ int main(void)
     uart2_init();
     i2c_init();
     uart3_init();
+    i2c_init();
     timer0_init();
     wdt_enable(WDTO_2S);
     sei();
