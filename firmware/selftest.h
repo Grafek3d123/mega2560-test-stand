@@ -6,9 +6,6 @@
 /* Атомарное чтение millis() (реализовано в main.c). */
 uint32_t millis(void);
 
-/* Атомарное чтение millis() (реализовано в main.c). */
-uint32_t millis(void);
-
 /* Результат одного теста. */
 typedef struct {
     const char *name;

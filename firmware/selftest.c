@@ -5,8 +5,6 @@
 #include <avr/eeprom.h>
 #include <avr/pgmspace.h>
 #include <util/delay.h>
-
-extern uint32_t millis(void);
 #include <string.h>
 
 #define LED_PIN 7 /* PB7 = пин 13 на Mega2560 */
@@ -114,7 +112,7 @@ static test_result_t test_gpio(void)
     return r;
 }
 
-/* Тест 5: таймер. Проверяем прогресс millis() за 10 мс. */
+/* Тест 5: таймер. Проверяем прогресс g_millis за 10 мс. */
 static test_result_t test_timer(void)
 {
     test_result_t r = { "TIMER", 0, 0 };

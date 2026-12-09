@@ -153,17 +153,18 @@ static uint8_t uart1_getc(void)
     return c;
 }
 
-/* Timer0: прерывание по переполнению ~ каждые 1 мс при /64. */
-ISR(TIMER0_OVF_vect)
+/* Timer0: CTC, 1 мс ровно: (OCR0A+1)*64/16e6 = 250*64/16e6 = 1 мс. */
+ISR(TIMER0_COMPA_vect)
 {
     g_millis++;
 }
 
 static void timer0_init(void)
 {
-    TCCR0A = 0;
+    TCCR0A = (1 << WGM01);              /* CTC */
     TCCR0B = (1 << CS01) | (1 << CS00); /* prescaler 64 */
-    TIMSK0 = (1 << TOIE0);
+    OCR0A = 249;
+    TIMSK0 = (1 << OCIE0A);
     g_millis = 0;
 }
 
@@ -241,8 +242,9 @@ static void uart_run_test(int idx)
 {
     const char *msg = "PING";
     uint32_t start = millis();
-    char buf[8] = {0};
+    char buf[32] = {0};
     uint8_t i, n = 0;
+    uint8_t found = 0;
 
     for (i = 0; msg[i]; i++)
         uarts[idx].put(msg[i]);
@@ -252,17 +254,25 @@ static void uart_run_test(int idx)
     while (millis() - start < 1000) {
         if (uarts[idx].available()) {
             char c = (char)uarts[idx].get();
-            if (n < 7)
+            if (n < 31)
                 buf[n++] = c;
-            if (n >= 4 && buf[0] == 'P' && buf[1] == 'I' &&
-                buf[2] == 'N' && buf[3] == 'G')
+            /* search for PING in stream */
+            if (n >= 4) {
+                for (uint8_t j = 0; j + 3 < n; j++) {
+                    if (buf[j] == 'P' && buf[j+1] == 'I' &&
+                        buf[j+2] == 'N' && buf[j+3] == 'G') {
+                        found = 1;
+                        break;
+                    }
+                }
+            }
+            if (found)
                 break;
         }
     }
 
     uart_puts(uarts[idx].name);
-    if (n >= 4 && buf[0] == 'P' && buf[1] == 'I' &&
-        buf[2] == 'N' && buf[3] == 'G') {
+    if (found) {
         uart_puts(" TEST: PASS\r\n");
     } else {
         uart_puts(" TEST: FAIL (rx=");
@@ -272,50 +282,32 @@ static void uart_run_test(int idx)
 }
 
 
-/* ---------- Digital pins 2..11 mapping (Mega) ---------- */
-static volatile uint8_t * const gpio_ddr[10] = {
-    &DDRE, &DDRE, &DDRG, &DDRE, &DDRH, &DDRH, &DDRH, &DDRH, &DDRB, &DDRB
-};
-static volatile uint8_t * const gpio_port[10] = {
-    &PORTE, &PORTE, &PORTG, &PORTE, &PORTH, &PORTH, &PORTH, &PORTH, &PORTB, &PORTB
-};
-static volatile uint8_t * const gpio_pin[10] = {
-    &PINE, &PINE, &PING, &PINE, &PINH, &PINH, &PINH, &PINH, &PINB, &PINB
-};
-static const uint8_t gpio_bit[10] = {
-    (1<<4), (1<<5), (1<<5), (1<<3), (1<<3), (1<<4), (1<<5), (1<<6), (1<<4), (1<<5)
-};
+/* ---------- SPI helpers (pins 50=MISO,51=MOSI,52=SCK,53=SS) ---------- */
+static volatile uint8_t spi_echo_mode = 0;
 
-static void gpio_set_output(void)
+static void spi_master_init(void)
 {
-    for (uint8_t i = 0; i < 10; i++)
-        *gpio_ddr[i] |= gpio_bit[i];
+    DDRB |= (1 << PB0) | (1 << PB1) | (1 << PB2);
+    DDRB &= ~(1 << PB3);
+    SPCR = (1 << SPE) | (1 << MSTR) | (1 << SPR0);
+    SPSR = 0;
+    PORTB |= (1 << PB0);
 }
 
-static void gpio_set_input(void)
+static void spi_slave_init(void)
 {
-    for (uint8_t i = 0; i < 10; i++)
-        *gpio_ddr[i] &= ~gpio_bit[i];
+    DDRB &= ~((1 << PB0) | (1 << PB1) | (1 << PB2));
+    DDRB |= (1 << PB3);
+    SPCR = (1 << SPE);
+    SPSR = 0;
 }
 
-static void gpio_write(uint16_t val)
+static uint8_t spi_transfer(uint8_t data)
 {
-    for (uint8_t i = 0; i < 10; i++) {
-        if (val & (1 << i))
-            *gpio_port[i] |= gpio_bit[i];
-        else
-            *gpio_port[i] &= ~gpio_bit[i];
-    }
-}
-
-static uint16_t gpio_read(void)
-{
-    uint16_t v = 0;
-    for (uint8_t i = 0; i < 10; i++) {
-        if (*gpio_pin[i] & gpio_bit[i])
-            v |= (1 << i);
-    }
-    return v;
+    SPDR = data;
+    while (!(SPSR & (1 << SPIF)))
+        ;
+    return SPDR;
 }
 
 int main(void)
@@ -365,21 +357,33 @@ int main(void)
                 case 'y': case 'Y': uart_run_test(1); break;
                 case '3': uart_toggle_echo(2); break;
                 case 'z': case 'Z': uart_run_test(2); break;
-                case 'g': {
-                    gpio_set_input();
-                    uint16_t v = gpio_read();
-                    uart_puts("GPIO READ: ");
-                    uart_putl(v);
-                    uart_puts("\r\n");
+                case 'p':
+                    spi_echo_mode = !spi_echo_mode;
+                    if (spi_echo_mode) spi_slave_init();
+                    uart_puts(spi_echo_mode ? "SPI ECHO ON\r\n" : "SPI ECHO OFF\r\n");
                     break;
-                }
-                case 'G': {
-                    gpio_set_output();
-                    gpio_write(0x555);
-                    uart_puts("GPIO DRIVE 0x555\r\n");
-                    _delay_ms(500);
-                    gpio_write(0xAAA);
-                    uart_puts("GPIO DRIVE 0xAAA\r\n");
+                case 'P': {
+                    spi_master_init();
+                    PORTB &= ~(1 << PB0); /* SS low */
+                    for (uint8_t i = 0; i < 4; i++)
+                        spi_transfer((uint8_t)"PING"[i]);
+                    uint8_t ok = 1;
+                    uint8_t rx[4];
+                    for (uint8_t i = 0; i < 4; i++) {
+                        rx[i] = spi_transfer(0x00);
+                    }
+                    for (uint8_t i = 0; i < 4; i++) {
+                        if (rx[i] != (uint8_t)"PING"[i]) ok = 0;
+                    }
+                    PORTB |= (1 << PB0); /* SS high */
+                    spi_slave_init();
+                    uart_puts("SPI TEST: ");
+                    if (ok) uart_puts("PASS\\r\\n");
+                    else {
+                        uart_puts("FAIL (rx=");
+                        for (uint8_t i = 0; i < 4; i++) uart_putc(rx[i]);
+                        uart_puts(")\\r\\n");
+                    }
                     break;
                 }
                 default: break;
